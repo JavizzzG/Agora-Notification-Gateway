@@ -1,0 +1,72 @@
+# ─────────────────────────────────────────────────────────────
+# docker-compose.yml — Agora Notification Gateway
+# ─────────────────────────────────────────────────────────────
+#
+# Cómo funciona la configuración:
+#
+#   env_file: .env
+#     Docker Compose carga el .env del mismo directorio y
+#     hace disponibles las variables dentro del contenedor.
+#     NO necesitas repetir las variables en `environment:`.
+#
+#   networks: agora-network
+#     Red compartida con los demás microservicios del ecosistema
+#     Agora. Los servicios en la misma red se encuentran por nombre
+#     de servicio (hostname = nombre del servicio en compose).
+#     Ejemplo: desde auth-service puedes llamar a
+#       http://notification-gateway:3002/notifications/send
+#
+#
+# ─────────────────────────────────────────────────────────────
+
+services:
+  notification-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agora-notification-gateway
+
+    # Docker lee variables desde el archivo .env en el mismo directorio
+    # Las variables reemplazan los ${VAR} en este archivo Y se inyectan
+    # dentro del contenedor como variables de entorno.
+    env_file:
+      - .env
+
+    ports:
+      # "${PORT:-3002}:${PORT:-3002}" significa:
+      #   puerto en el host : puerto dentro del contenedor
+      # Si PORT no está definido en .env, usa 3002 como default
+      - "${PORT:-3002}:${PORT:-3002}"
+
+    restart: unless-stopped
+    # unless-stopped: reinicia automáticamente si el contenedor falla,
+    # pero NO si lo detuviste manualmente con `docker compose down`.
+
+    networks:
+      - agora-network
+
+    # Healthcheck en compose (complementa el del Dockerfile)
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:${PORT:-3002}/health"]
+      interval: 30s
+      timeout:  5s
+      retries:  3
+      start_period: 15s
+
+    # Límites de recursos (opcional pero recomendado en producción)
+    # deploy:
+    #   resources:
+    #     limits:
+    #       cpus: "0.5"
+    #       memory: 256M
+
+# ─── Red compartida ───────────────────────────────────────────
+networks:
+  agora-network:
+    external: true
+    # Esta red debe existir antes de levantar el servicio.
+    # Créala con: docker network create agora-network
+    #
+    # Si cada microservicio tiene su propio docker-compose.yml
+    # (arquitectura recomendada), todos deben declarar esta misma
+    # red como external: true para compartirla.
